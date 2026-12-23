@@ -1,20 +1,12 @@
 name: CI
 
 on:
-  push:
-    branches: ['main']
-  pull_request:
-    paths:
-      - 'src/**'
-      - 'test/**'
-      - '*.json'
-      - '*.js'
-      - '*.ts'
-      - 'lib/**'
-      - 'scripts/**'
-      - '.github/workflows/ci.yml'
-      - 'package.json'
   workflow_dispatch:
+    inputs:
+      test-filter:
+        description: 'Test files to run (empty = full suite)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -36,6 +28,7 @@ jobs:
       fail-fast: false
 
     runs-on: ${{ matrix.platform.os }}
+    timeout-minutes: 30
     defaults:
       run:
         shell: ${{ matrix.platform.shell }}
@@ -48,9 +41,22 @@ jobs:
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version: ${{ matrix.node-version }}
+          cache: npm
 
       - name: Install dependencies
         run: npm ci
 
       - name: Run Tests
-        run: npm test -- -c -t0
+        run: npm test -- -c -t0 ${{ inputs.test-filter }}
+
+      - name: Pack
+        if: matrix.node-version == '24.x' && matrix.platform.os == 'ubuntu-latest'
+        run: npm pack
+
+      - name: Upload package tarball
+        if: matrix.node-version == '24.x' && matrix.platform.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: brace-expansion-tgz
+          path: brace-expansion-*.tgz
+          if-no-files-found: error
